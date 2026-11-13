@@ -27,6 +27,7 @@ final class NotchiStateMachine {
     private var fileWatchers: [ProviderSessionKey: (source: DispatchSourceFileSystemObject, fd: Int32)] = [:]
     var handleClaudeUsageResumeTrigger: (ClaudeUsageResumeTrigger) -> Void = { trigger in
         ClaudeUsageService.shared.handleClaudeResumeTrigger(trigger)
+        ClaudeUsageService.secondary?.handleClaudeResumeTrigger(trigger)
     }
     var isCodexProcessAlive: (Int) -> Bool
     var onCodexSessionsEnded: () -> Void = {
@@ -579,6 +580,7 @@ final class NotchiStateMachine {
     func resetTestingHooks() {
         handleClaudeUsageResumeTrigger = { trigger in
             ClaudeUsageService.shared.handleClaudeResumeTrigger(trigger)
+            ClaudeUsageService.secondary?.handleClaudeResumeTrigger(trigger)
         }
         isCodexProcessAlive = Self.defaultCodexProcessAlive
         onCodexSessionsEnded = {
