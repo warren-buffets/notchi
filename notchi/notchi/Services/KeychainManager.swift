@@ -87,6 +87,7 @@ enum KeychainManager {
         guard !suffixes.isEmpty else { return nil }
         let homeURL = URL(fileURLWithPath: home, isDirectory: true)
         let names = (try? FileManager.default.contentsOfDirectory(atPath: home)) ?? []
+        let primaryAccount = oauthAccount(configDir: nil, home: home)?["accountUuid"] as? String
         let candidates = names
             .filter { $0.hasPrefix(".claude") && $0 != ".claude" }
             .map { homeURL.appendingPathComponent($0, isDirectory: true) }
@@ -94,6 +95,8 @@ enum KeychainManager {
                 var isDir: ObjCBool = false
                 return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
                     && suffixes.contains(configDirHash(url.path))
+                    // Same login as the default dir (e.g. ~/.claude-pro next to a pro ~/.claude) is not a second account.
+                    && (primaryAccount == nil || oauthAccount(configDir: url, home: home)?["accountUuid"] as? String != primaryAccount)
             }
         if let override = UserDefaults.standard.string(forKey: "secondaryClaudeConfigDir") {
             let path = URL(fileURLWithPath: (override as NSString).expandingTildeInPath).path
@@ -109,11 +112,16 @@ enum KeychainManager {
     /// "Perso" for "<email>'s Organization", "Pro" for any other organization name, nil if unknown.
     /// configDir nil = default account (~/.claude.json).
     static func claudeAccountLabel(configDir: URL?) -> String? {
+        claudeAccountLabel(organizationName: oauthAccount(configDir: configDir)?["organizationName"] as? String)
+    }
+
+    /// "oauthAccount" of <configDir>/.claude.json, or ~/.claude.json when configDir is nil.
+    private static func oauthAccount(configDir: URL?, home: String = NSHomeDirectory()) -> [String: Any]? {
         let file = configDir?.appendingPathComponent(".claude.json")
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude.json")
+            ?? URL(fileURLWithPath: home).appendingPathComponent(".claude.json")
         guard let data = try? Data(contentsOf: file),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return claudeAccountLabel(organizationName: (json["oauthAccount"] as? [String: Any])?["organizationName"] as? String)
+        return json["oauthAccount"] as? [String: Any]
     }
 
     static func claudeAccountLabel(organizationName: String?) -> String? {
