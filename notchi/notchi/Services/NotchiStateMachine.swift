@@ -26,12 +26,19 @@ final class NotchiStateMachine {
     private var codexProcessMissCounts: [ProviderSessionKey: Int] = [:]
     private var fileWatchers: [ProviderSessionKey: (source: DispatchSourceFileSystemObject, fd: Int32)] = [:]
     var handleClaudeUsageResumeTrigger: (ClaudeUsageResumeTrigger) -> Void = { trigger in
-        ClaudeUsageService.shared.handleClaudeResumeTrigger(trigger)
-        ClaudeUsageService.secondary?.handleClaudeResumeTrigger(trigger)
+        NotchiStateMachine.forwardClaudeResumeTrigger(trigger)
     }
     var isCodexProcessAlive: (Int) -> Bool
     var onCodexSessionsEnded: () -> Void = {
         Task { await CodexUsageService.shared.refreshFromAPI() }
+    }
+
+    /// Hook events carry no account id, so both Claude accounts get the trigger.
+    static func forwardClaudeResumeTrigger(
+        _ trigger: ClaudeUsageResumeTrigger,
+        services: [ClaudeUsageService] = [ClaudeUsageService.shared] + [ClaudeUsageService.secondary].compactMap { $0 }
+    ) {
+        services.forEach { $0.handleClaudeResumeTrigger(trigger) }
     }
 
     private static let syncDebounce: Duration = .milliseconds(100)
@@ -579,8 +586,7 @@ final class NotchiStateMachine {
 
     func resetTestingHooks() {
         handleClaudeUsageResumeTrigger = { trigger in
-            ClaudeUsageService.shared.handleClaudeResumeTrigger(trigger)
-            ClaudeUsageService.secondary?.handleClaudeResumeTrigger(trigger)
+            Self.forwardClaudeResumeTrigger(trigger)
         }
         isCodexProcessAlive = Self.defaultCodexProcessAlive
         onCodexSessionsEnded = {

@@ -565,6 +565,24 @@ extension ClaudeUsageServiceTests {
         }
     }
 
+    func testForwardClaudeResumeTriggerReachesEveryService() {
+        AppSettings.isUsageEnabled = true
+        let schedulers = [PollSchedulerSpy(), PollSchedulerSpy()]
+        let services = schedulers.map { scheduler -> ClaudeUsageService in
+            let service = ClaudeUsageService(dependencies: makeDependencies(
+                scheduler: scheduler,
+                resolveUserAgent: { "claude-code/2.1.77" },
+                fetchUsage: { _ in (self.makeSuccessPayload(utilization: 31), self.makeResponse(statusCode: 200)) }
+            ))
+            service.recoveryAction = .waitForClaudeCode
+            return service
+        }
+
+        NotchiStateMachine.forwardClaudeResumeTrigger(.sessionStart, services: services)
+
+        XCTAssertEqual(schedulers.map(\.intervals.count), [1, 1])
+    }
+
     func testHandleClaudeResumeTriggerDoesNothingOutsideWaitForClaudeCode() async throws {
         let scheduler = PollSchedulerSpy()
         var fetchCount = 0
